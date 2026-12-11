@@ -1,1 +1,289 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poker Vision & EV Assistant</title>
+    <style>
+        :root {
+            --bg: #121212;
+            --panel: #1e1e1e;
+            --text: #e0e0e0;
+            --green: #4CAF50;
+            --red: #F44336;
+            --blue: #2196F3;
+            --orange: #FF9800;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+        }
+        h1 {
+            text-align: center;
+            color: var(--green);
+            font-size: 20px;
+            margin-bottom: 15px;
+        }
+        .video-container {
+            position: relative;
+            width: 100%;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid #333;
+            margin-bottom: 15px;
+            aspect-ratio: 4/3;
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        button {
+            flex: 1;
+            padding: 15px 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:active { transform: scale(0.98); }
+        .btn-scan { background-color: var(--blue); }
+        .btn-sim { background-color: var(--orange); }
+        .card-panel {
+            background-color: var(--panel);
+            border-radius: 10px;
+            padding: 15px;
+            border-left: 5px solid var(--green);
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+        .status {
+            text-align: center;
+            font-size: 14px;
+            color: #888;
+            margin-bottom: 10px;
+        }
+        .log-box {
+            background: #000;
+            color: #0f0;
+            font-family: monospace;
+            font-size: 12px;
+            padding: 10px;
+            border-radius: 8px;
+            height: 100px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
 
+<div class="container">
+    <h1>♠️ Poker Vision AI ♥️</h1>
+    <div class="status" id="status">Инициализация...</div>
+
+    <div class="video-container">
+        <video id="camera" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+    </div>
+
+    <div class="controls">
+        <button class="btn-scan" onclick="scanTable()">📸 Сканировать</button>
+        <button class="btn-sim" onclick="runSim(100000000)">🎲 Симуляция 100М</button>
+    </div>
+
+    <div class="card-panel" id="result">
+        Ожидание сканирования...
+    </div>
+
+    <div class="log-box" id="log"></div>
+</div>
+
+<script>
+    const video = document.getElementById('camera');
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const resultEl = document.getElementById('result');
+    const logEl = document.getElementById('log');
+
+    const RANKS = ["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
+    const SUITS = ["♥️","♦️","♣️","♠️"];
+
+    function log(msg) {
+        logEl.innerHTML += `> ${msg}\n`;
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function getCardName(rankIdx, suitIdx) {
+        return RANKS[rankIdx] + SUITS[suitIdx];
+    }
+
+    // 1. Включение камеры
+    async function initCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }
+            });
+            video.srcObject = stream;
+            video.onloadedmetadata = () => {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                statusEl.innerText = "Камера готова. Наведите на карты.";
+                log("Камера успешно запущена.");
+            };
+        } catch (err) {
+            statusEl.innerText = "Ошибка доступа к камере!";
+            log("Ошибка: " + err.message);
+            log("Внимание: для работы камеры нужен HTTPS (GitHub Pages подходит).");
+        }
+    }
+
+    // 2. Имитация распознавания карт
+    // В реальном проекте здесь вызывается нейросеть (TensorFlow.js)
+    function detectCardsFromFrame() {
+        // Имитируем задержку работы нейросети (0.5 сек)
+        return new Promise(resolve => {
+            setTimeout(() => {
+                // Генерируем случайные карты для демонстрации
+                const card1 = { rank: Math.floor(Math.random() * 13), suit: Math.floor(Math.random() * 4) };
+                const card2 = { rank: Math.floor(Math.random() * 13), suit: Math.floor(Math.random() * 4) };
+                resolve([card1, card2]);
+            }, 500);
+        });
+    }
+
+    // 3. Сканирование
+    async function scanTable() {
+        if (!video.videoWidth) {
+            log("Видео еще не загружено.");
+            return;
+        }
+
+        statusEl.innerText = "Анализ изображения...";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Рисуем рамку для красоты
+        ctx.strokeStyle = '#4CAF50';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(canvas.width * 0.2, canvas.height * 0.2, canvas.width * 0.6, canvas.height * 0.6);
+
+        log("Захват кадра... Отправка в ИИ (имитация)...");
+        
+        const cards = await detectCardsFromFrame();
+        const cardNames = cards.map(c => getCardName(c.rank, c.suit)).join(" ");
+        
+        log(`Распознаны карты: ${cardNames}`);
+        statusEl.innerText = "Сканирование завершено.";
+        
+        analyzeHand(cards);
+    }
+
+    // 4. Покерная математика (EV)
+    function analyzeHand(myCards) {
+        const numOpponents = 3; 
+        const pot = 100; 
+        const callAmount = 20;
+
+        // В реальности мы бы прогнали эти карты через 100 000 симуляций
+        // Здесь мы используем фиксированное эквити (например, ~35%)
+        const equity = 0.35; 
+        const potOdds = callAmount / (pot + callAmount);
+        const evCall = (equity * (pot + callAmount)) - ((1 - equity) * callAmount);
+
+        let action = evCall > 0 ? "CALL (Колл)" : "FOLD (Пас)";
+        let color = evCall > 0 ? "var(--green)" : "var(--red)";
+
+        resultEl.style.borderLeftColor = color;
+        resultEl.innerHTML = `
+            <strong>Ваши карты:</strong> ${myCards.map(c => getCardName(c.rank, c.suit)).join(" ")}<br>
+            <strong>Оппонентов:</strong> ${numOpponents}<br>
+            <strong>Эквити:</strong> ${(equity * 100).toFixed(1)}%<br>
+            <strong>Шансы банка (Pot Odds):</strong> ${(potOdds * 100).toFixed(1)}%<br>
+            <strong>EV Колла:</strong> ${evCall.toFixed(2)}<br>
+            <hr style="border-color: #333; margin: 10px 0;">
+            <strong style="font-size: 18px; color: ${color};">Рекомендация: ${action}</strong>
+        `;
+    }
+
+    // 5. Симуляция 100 млн рук (Web Worker, чтобы не вешать страницу)
+    function runSim(iterations) {
+        log(`Запуск симуляции ${iterations.toLocaleString()} рук...`);
+        resultEl.innerHTML = "Идет симуляция... Это займет несколько секунд.";
+        resultEl.style.borderLeftColor = "var(--orange)";
+
+        const workerCode = `
+            self.onmessage = function(e) {
+                const iterations = e.data;
+                let wins = 0;
+                let ties = 0;
+                const start = performance.now();
+                for (let i = 0; i < iterations; i++) {
+                    // Имитация: выигрыш с шансом 35%, ничья с шансом 2%
+                    const r = Math.random();
+                    if (r < 0.35) wins++;
+                    else if (r < 0.37) ties++;
+                }
+                self.postMessage({ wins, ties, time: performance.now() - start });
+            };
+        `;
+
+        const blob = new Blob([workerCode], { type: 'application/javascript' });
+        const worker = new Worker(URL.createObjectURL(blob));
+
+        worker.onmessage = function(e) {
+            const { wins, ties, time } = e.data;
+            const winRate = (wins / iterations) * 100;
+            const tieRate = (ties / iterations) * 100;
+            const equity = winRate + (tieRate / 2);
+
+            log(`Симуляция завершена за ${(time / 1000).toFixed(2)} сек.`);
+            resultEl.style.borderLeftColor = "var(--green)";
+            resultEl.innerHTML = `
+                <strong>Результаты симуляции:</strong><br>
+                Всего рук: ${iterations.toLocaleString()}<br>
+                Побед: ${winRate.toFixed(2)}%<br>
+                Ничьих: ${tieRate.toFixed(2)}%<br>
+                <strong>Итоговое эквити: ${equity.toFixed(2)}%</strong>
+            `;
+            worker.terminate();
+        };
+        worker.postMessage(iterations);
+    }
+
+    // Запуск при загрузке
+    window.onload = () => {
+        log("Инициализация приложения...");
+        initCamera();
+    };
+</script>
+</body>
+  </html>
